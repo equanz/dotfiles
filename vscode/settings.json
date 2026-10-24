@@ -11,6 +11,7 @@
     "editor.minimap.enabled": false,
     "editor.snippetSuggestions": "none",
     "emacs-mcx.cursorMoveOnFindWidget": true,
+    "emacs-mcx.lineMoveVisual": false,
     "emacs-mcx.useMetaPrefixAlt": true,
     "emacs-mcx.useMetaPrefixMacCmd": false,
     "explorer.confirmDelete": false,
