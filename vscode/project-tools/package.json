@@ -2,7 +2,7 @@
     "name": "equanz-project-tools",
     "displayName": "Equanz Project Tools",
     "description": "Keyboard-first project commands for the equanz dotfiles.",
-    "version": "0.3.23",
+    "version": "0.3.24",
     "publisher": "equanz",
     "license": "MIT",
     "scripts": {
@@ -107,7 +107,19 @@
                 "title": "Buffer: Cancel Kill"
             },
             {
-                "command": "equanz.notes.open",
+                "command": "equanz.memo.cancelDelete",
+                "title": "Memo: Cancel Move to Trash"
+            },
+            {
+                "command": "equanz.memo.confirmDelete",
+                "title": "Memo: Confirm Move to Trash"
+            },
+            {
+                "command": "equanz.memo.delete",
+                "title": "Memo: Move Selected Memo to Trash"
+            },
+            {
+                "command": "equanz.memo.open",
                 "title": "Memo: Open or Create"
             },
             {

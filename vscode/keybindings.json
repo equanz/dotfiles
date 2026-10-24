@@ -422,8 +422,28 @@
     },
     {
         "key": "ctrl+c m",
-        "command": "equanz.notes.open",
+        "command": "equanz.memo.open",
         "when": "!terminalFocus"
+    },
+    {
+        "key": "ctrl+c ctrl+k",
+        "command": "equanz.memo.delete",
+        "when": "equanz.memoPicker && inQuickInput"
+    },
+    {
+        "key": "y",
+        "command": "equanz.memo.confirmDelete",
+        "when": "equanz.memoDeleteConfirm && inQuickInput"
+    },
+    {
+        "key": "n",
+        "command": "equanz.memo.cancelDelete",
+        "when": "equanz.memoDeleteConfirm && inQuickInput"
+    },
+    {
+        "key": "ctrl+g",
+        "command": "equanz.memo.cancelDelete",
+        "when": "equanz.memoDeleteConfirm && inQuickInput"
     },
     {
         "key": "cmd+a",

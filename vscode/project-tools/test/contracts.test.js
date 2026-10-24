@@ -8,6 +8,7 @@ const { createBufferCommands } = require('../src/commands/buffers');
 const { createFileCommands, fileEntries } = require('../src/commands/files');
 const { createKeymapCommands } = require('../src/commands/keymap');
 const { createMarkdownCommands } = require('../src/commands/markdown');
+const { createMemoCommands, memoItems, newMemoPath } = require('../src/commands/memo');
 const { createProjectCommands } = require('../src/commands/projects');
 const { directoryInput, isExplicitPathInput, pathFromInput } = require('../src/lib/paths');
 const { pathPickerItems } = require('../src/lib/path-picker');
@@ -19,6 +20,71 @@ async function waitFor(predicate, message) {
         if (Date.now() >= deadline) throw new Error(message);
         await new Promise((resolve) => setImmediate(resolve));
     }
+}
+
+function createMemoHarness(root) {
+    const deleted = [];
+    const contexts = [];
+    const executed = [];
+    const information = [];
+    const errors = [];
+    const inputBoxes = [];
+    let quickPick;
+    let showCount = 0;
+    const vscode = {
+        Uri: { file: (fsPath) => ({ scheme: 'file', fsPath, toString: () => fsPath }) },
+        ViewColumn: { Active: 1 },
+        commands: { executeCommand: async (...args) => { executed.push(args); if (args[0] === 'setContext') contexts.push(args.slice(1)); } },
+        workspace: {
+            textDocuments: [],
+            fs: { delete: async (uri, options) => { deleted.push({ uri, options }); await fs.promises.unlink(uri.fsPath); } }
+        },
+        window: {
+            createQuickPick: () => {
+                const events = {};
+                quickPick = {
+                    activeItems: [], items: [], value: '', visible: false,
+                    onDidAccept: (callback) => { events.accept = callback; },
+                    onDidHide: (callback) => { events.hide = callback; },
+                    accept: () => events.accept?.(),
+                    show: () => { quickPick.visible = true; showCount += 1; },
+                    hide: () => { quickPick.visible = false; events.hide?.(); },
+                    dispose: () => { quickPick.disposed = true; }
+                };
+                return quickPick;
+            },
+            createInputBox: () => {
+                const events = {};
+                const inputBox = {
+                    value: '', visible: false,
+                    onDidChangeValue: (callback) => { events.change = callback; },
+                    onDidAccept: (callback) => { events.accept = callback; },
+                    onDidHide: (callback) => { events.hide = callback; },
+                    accept: () => events.accept?.(),
+                    change: (value) => events.change?.(value),
+                    show: () => { inputBox.visible = true; },
+                    hide: () => { inputBox.visible = false; events.hide?.(); },
+                    dispose: () => { inputBox.disposed = true; }
+                };
+                inputBoxes.push(inputBox);
+                return inputBox;
+            },
+            showInformationMessage: (message) => { information.push(message); },
+            showErrorMessage: (message) => { errors.push(message); }
+        }
+    };
+    return {
+        commands: createMemoCommands(vscode, root),
+        vscode,
+        deleted,
+        contexts,
+        executed,
+        information,
+        errors,
+        inputBoxes,
+        get quickPick() { return quickPick; },
+        get showCount() { return showCount; }
+    };
 }
 
 test('startup closes the auxiliary bar', async () => {
@@ -348,5 +414,157 @@ test('project store round-trips registrations', async () => {
         assert.deepEqual(await readProjects(target), projects);
     } finally {
         await fs.promises.rm(root, { recursive: true, force: true });
+    }
+});
+
+test('memo inventory and names stay inside the memo directory and skip symlinks', async () => {
+    const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-paths-')));
+    const outside = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-outside-')));
+    try {
+        await fs.promises.mkdir(path.join(root, 'nested'));
+        await fs.promises.writeFile(path.join(root, 'nested', 'draft.md'), 'memo');
+        await fs.promises.writeFile(path.join(root, 'readme.txt'), 'not a memo');
+        await fs.promises.writeFile(path.join(outside, 'outside.md'), 'outside');
+        await fs.promises.symlink(path.join(outside, 'outside.md'), path.join(root, 'linked.md'));
+        await fs.promises.symlink(outside, path.join(root, 'linked-directory'));
+        const items = await memoItems(root, root);
+        assert.deepEqual(items.map((item) => item.path), [path.join(root, 'nested', 'draft.md')]);
+        assert.equal(newMemoPath('../outside.md', root), undefined);
+        assert.equal(newMemoPath('/tmp/outside.md', root), undefined);
+        assert.equal(newMemoPath('nested/new', root), path.join(root, 'nested', 'new.md'));
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+        await fs.promises.rm(outside, { recursive: true, force: true });
+    }
+});
+
+test('memo picker opens existing files and creates relative Markdown memos', async () => {
+    const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-open-')));
+    const existing = path.join(root, 'existing.md');
+    const created = path.join(root, 'nested', 'new.md');
+    try {
+        await fs.promises.writeFile(existing, 'memo');
+        const openExisting = createMemoHarness(root);
+        const existingPicker = openExisting.commands['equanz.memo.open']();
+        await waitFor(() => openExisting.showCount === 1, 'memo picker did not open');
+        openExisting.quickPick.activeItems = openExisting.quickPick.items.filter((item) => item.path === existing);
+        openExisting.quickPick.accept();
+        await existingPicker;
+        const existingOpen = openExisting.executed.find(([command]) => command === 'vscode.open');
+        assert.equal(existingOpen[1].fsPath, existing);
+
+        const createNew = createMemoHarness(root);
+        const newPicker = createNew.commands['equanz.memo.open']();
+        await waitFor(() => createNew.showCount === 1, 'memo picker did not open');
+        createNew.quickPick.value = 'nested/new';
+        createNew.quickPick.accept();
+        await newPicker;
+        assert.equal(await fs.promises.readFile(created, 'utf8'), '');
+        const newOpen = createNew.executed.find(([command]) => command === 'vscode.open');
+        assert.equal(newOpen[1].fsPath, created);
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+    }
+});
+
+test('memo deletion uses Trash and keeps the picker alive with the query after refresh', async () => {
+    const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-trash-')));
+    const target = path.join(root, 'draft.md');
+    try {
+        await fs.promises.writeFile(target, 'memo');
+        const harness = createMemoHarness(root);
+        let finished = false;
+        const pending = harness.commands['equanz.memo.open']().then(() => { finished = true; });
+        await waitFor(() => harness.showCount === 1, 'memo picker did not open');
+        harness.quickPick.value = 'draft';
+        harness.quickPick.activeItems = harness.quickPick.items.filter((item) => item.path === target);
+        await harness.commands['equanz.memo.delete']();
+        await waitFor(() => harness.inputBoxes.length === 1, 'memo Trash prompt did not open');
+        assert.equal(harness.quickPick.visible, false);
+        assert.deepEqual(harness.contexts.slice(-2), [['equanz.memoPicker', false], ['equanz.memoDeleteConfirm', true]]);
+        harness.inputBoxes[0].value = 'y';
+        harness.inputBoxes[0].accept();
+        await waitFor(() => harness.showCount === 2, 'memo picker did not resume after deletion');
+        assert.equal(finished, false);
+        assert.equal(harness.quickPick.value, 'draft');
+        assert.equal(harness.deleted.length, 1);
+        assert.equal(harness.deleted[0].uri.fsPath, target);
+        assert.deepEqual(harness.deleted[0].options, { useTrash: true });
+        await assert.rejects(fs.promises.lstat(target), { code: 'ENOENT' });
+        harness.quickPick.hide();
+        await pending;
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+    }
+});
+
+test('memo deletion cancellation with n or C-g restores the filtered picker', async () => {
+    const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-cancel-')));
+    const target = path.join(root, 'draft.md');
+    try {
+        await fs.promises.writeFile(target, 'memo');
+        const harness = createMemoHarness(root);
+        const pending = harness.commands['equanz.memo.open']();
+        await waitFor(() => harness.showCount === 1, 'memo picker did not open');
+        harness.quickPick.value = 'draft';
+        harness.quickPick.activeItems = harness.quickPick.items.filter((item) => item.path === target);
+        await harness.commands['equanz.memo.delete']();
+        await waitFor(() => harness.inputBoxes.length === 1, 'memo Trash prompt did not open');
+        harness.inputBoxes[0].value = 'n';
+        harness.inputBoxes[0].accept();
+        await waitFor(() => harness.showCount === 2, 'memo picker did not resume after n');
+        assert.equal(harness.quickPick.value, 'draft');
+        harness.quickPick.activeItems = harness.quickPick.items.filter((item) => item.path === target);
+        await harness.commands['equanz.memo.delete']();
+        await waitFor(() => harness.inputBoxes.length === 2, 'second memo Trash prompt did not open');
+        harness.commands['equanz.memo.cancelDelete']();
+        await waitFor(() => harness.showCount === 3, 'memo picker did not resume after C-g');
+        await fs.promises.access(target);
+        assert.deepEqual(harness.deleted, []);
+        harness.quickPick.hide();
+        await pending;
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+    }
+});
+
+test('memo deletion refuses dirty buffers and paths whose parent became a symlink', async () => {
+    const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-refuse-')));
+    const outside = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-memo-refuse-outside-')));
+    const directory = path.join(root, 'nested');
+    const target = path.join(directory, 'draft.md');
+    try {
+        await fs.promises.mkdir(directory);
+        await fs.promises.writeFile(target, 'memo');
+        const dirty = createMemoHarness(root);
+        dirty.vscode.workspace.textDocuments.push({
+            isDirty: true, uri: { scheme: 'file', fsPath: target }
+        });
+        const dirtyPicker = dirty.commands['equanz.memo.open']();
+        await waitFor(() => dirty.showCount === 1, 'memo picker did not open');
+        dirty.quickPick.activeItems = dirty.quickPick.items.filter((item) => item.path === target);
+        await dirty.commands['equanz.memo.delete']();
+        assert.equal(dirty.inputBoxes.length, 0);
+        assert.match(dirty.information[0], /Save or discard/);
+        dirty.quickPick.hide();
+        await dirtyPicker;
+
+        const boundary = createMemoHarness(root);
+        const boundaryPicker = boundary.commands['equanz.memo.open']();
+        await waitFor(() => boundary.showCount === 1, 'memo picker did not open');
+        boundary.quickPick.activeItems = boundary.quickPick.items.filter((item) => item.path === target);
+        await fs.promises.writeFile(path.join(outside, 'draft.md'), 'outside');
+        await fs.promises.rename(directory, `${directory}-old`);
+        await fs.promises.symlink(outside, directory);
+        await boundary.commands['equanz.memo.delete']();
+        assert.equal(boundary.inputBoxes.length, 0);
+        assert.match(boundary.information[0], /symlinks/);
+        await fs.promises.access(path.join(outside, 'draft.md'));
+        assert.deepEqual(boundary.deleted, []);
+        boundary.quickPick.hide();
+        await boundaryPicker;
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+        await fs.promises.rm(outside, { recursive: true, force: true });
     }
 });

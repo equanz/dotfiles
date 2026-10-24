@@ -135,9 +135,9 @@
         },
         {
             "key": "m",
-            "name": "Memo (C-c m)",
+            "name": "Memo picker (C-c m; select then C-c C-k to move to Trash)",
             "type": "command",
-            "command": "equanz.notes.open"
+            "command": "equanz.memo.open"
         },
         {
             "key": "D",

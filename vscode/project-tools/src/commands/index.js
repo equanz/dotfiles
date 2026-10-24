@@ -4,7 +4,7 @@ const { createFileCommands } = require('./files');
 const { createFrameCommands } = require('./frames');
 const { createKeymapCommands } = require('./keymap');
 const { createMarkdownCommands } = require('./markdown');
-const { createNoteCommands } = require('./notes');
+const { createMemoCommands } = require('./memo');
 const { createProjectCommands } = require('./projects');
 
 function createCommands(vscode) {
@@ -14,7 +14,7 @@ function createCommands(vscode) {
             ...createProjectCommands(vscode),
             ...createFileCommands(vscode),
             ...buffers.commands,
-            ...createNoteCommands(vscode),
+            ...createMemoCommands(vscode),
             ...createFrameCommands(vscode),
             ...createKeymapCommands(vscode),
             ...createMarkdownCommands(vscode),
