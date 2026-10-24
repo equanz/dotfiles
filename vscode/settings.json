@@ -27,6 +27,7 @@
         }
     },
     "files.simpleDialog": true,
+    "files.insertFinalNewline": true,
     "git.decorations.enabled": true,
     "migemo-isearch.useMetaPrefixMacCmd": false,
     "projectManager.groupList": false,
