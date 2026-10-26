@@ -140,6 +140,88 @@ test('file picker inventory is immediate children only', async () => {
     }
 });
 
+test('file picker opens typed existing paths with disk casing and keeps symlink paths', async (t) => {
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'equanz-file-picker-case-'));
+    let quickPick;
+    const callbacks = {};
+    const opened = [];
+    const untitled = [];
+    const vscode = {
+        Uri: { file: (fsPath) => ({ fsPath, with: (options) => ({ fsPath, scheme: options.scheme }) }) },
+        ViewColumn: { Active: 1 },
+        commands: { executeCommand: async (...args) => { opened.push(args); } },
+        workspace: {
+            workspaceFolders: undefined,
+            openTextDocument: async (uri) => { untitled.push(uri); return { uri }; }
+        },
+        window: {
+            activeTextEditor: { document: { uri: { scheme: 'file', fsPath: path.join(root, 'current.hs') } } },
+            createQuickPick: () => {
+                quickPick = {
+                    activeItems: [], items: [], value: '', busy: false,
+                    onDidAccept: (callback) => { callbacks.accept = callback; },
+                    onDidChangeValue: (callback) => { callbacks.change = callback; },
+                    onDidHide: (callback) => { callbacks.hide = callback; },
+                    show() {}, hide() { callbacks.hide(); }, dispose() {}
+                };
+                return quickPick;
+            },
+            showTextDocument: async () => undefined
+        },
+        QuickPickItemKind: { Separator: -1 }
+    };
+    try {
+        const actualDirectory = path.join(root, 'ActualDirectory');
+        const aliasDirectory = path.join(root, 'DirectoryAlias');
+        await fs.promises.mkdir(actualDirectory);
+        await fs.promises.writeFile(path.join(actualDirectory, 'IMP.hs'), 'module IMP where\n');
+        await fs.promises.writeFile(path.join(actualDirectory, 'Other.hs'), 'module Other where\n');
+        try { await fs.promises.symlink(actualDirectory, aliasDirectory, 'dir'); }
+        catch (error) { t.skip(`symlinks unavailable: ${error.message}`); return; }
+
+        const typedPath = path.join(root, 'directoryalias', 'imp.hs');
+        try { await fs.promises.stat(typedPath); }
+        catch { t.skip('filesystem does not resolve path components case-insensitively'); return; }
+
+        const findFile = createFileCommands(vscode)['equanz.file.find'];
+        const pending = findFile();
+        await waitFor(() => quickPick.items.length === 2, 'file picker did not finish its initial inventory');
+        quickPick.value = typedPath;
+        quickPick.activeItems = [{ action: 'file', path: path.join(actualDirectory, 'Other.hs') }];
+        await callbacks.accept();
+        await pending;
+
+        let opens = opened.filter(([command]) => command === 'vscode.open');
+        const open = opens[0];
+        assert.equal(open[1].fsPath, path.join(aliasDirectory, 'IMP.hs'));
+        assert.equal(await fs.promises.realpath(open[1].fsPath), await fs.promises.realpath(path.join(actualDirectory, 'IMP.hs')));
+
+        const nextPending = findFile();
+        await waitFor(() => quickPick.items.length === 2, 'file picker did not finish its next inventory');
+        quickPick.value = `${path.join(root, 'directoryalias')}${path.sep}`;
+        await callbacks.change(quickPick.value);
+        assert.deepEqual(quickPick.items.map((item) => item.label), ['IMP.hs', 'Other.hs']);
+        quickPick.activeItems = [quickPick.items.find((item) => item.label === 'IMP.hs')];
+        await callbacks.accept();
+        await nextPending;
+
+        opens = opened.filter(([command]) => command === 'vscode.open');
+        assert.equal(opens[1][1].fsPath, path.join(aliasDirectory, 'IMP.hs'));
+
+        const createPending = findFile();
+        await waitFor(() => quickPick.items.length === 2, 'file picker did not finish its create inventory');
+        quickPick.value = path.join(root, 'directoryalias', 'NewNote.md');
+        quickPick.activeItems = [];
+        await callbacks.accept();
+        await createPending;
+        assert.deepEqual(untitled, [{
+            fsPath: path.join(aliasDirectory, 'NewNote.md'), scheme: 'untitled'
+        }]);
+    } finally {
+        await fs.promises.rm(root, { recursive: true, force: true });
+    }
+});
+
 test('path picker ranks filename subsequences and keeps the path tail visible', () => {
     const root = '/tmp/very/long/directory';
     const items = ['pulsar-client-node', 'pulsar', 'other'].map((name) => ({

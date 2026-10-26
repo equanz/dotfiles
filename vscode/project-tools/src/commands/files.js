@@ -30,6 +30,23 @@ async function itemsForFilePicker(directory) {
     }
 }
 
+async function pathWithActualCase(filePath) {
+    const resolved = path.resolve(filePath);
+    const { root } = path.parse(resolved);
+    let current = root;
+    for (const component of resolved.slice(root.length).split(path.sep).filter(Boolean)) {
+        let entries;
+        try { entries = await fs.promises.readdir(current); }
+        catch { return resolved; }
+        const actual = entries.includes(component)
+            ? component
+            : entries.find((entry) => entry.toLocaleLowerCase() === component.toLocaleLowerCase());
+        if (!actual) return resolved;
+        current = path.join(current, actual);
+    }
+    return current;
+}
+
 function initialFileDirectory(vscode) {
     const editorUri = vscode.window.activeTextEditor?.document?.uri;
     if (editorUri?.scheme === 'file') return path.dirname(editorUri.fsPath);
@@ -110,8 +127,8 @@ function createFileCommands(vscode) {
                     try {
                         const metadata = await fs.promises.stat(typedPath);
                         if (metadata.isDirectory()) {
-                            picker.currentDirectory = typedPath;
-                            await picker.update(directoryInput(typedPath));
+                            picker.currentDirectory = await pathWithActualCase(typedPath);
+                            await picker.update(directoryInput(picker.currentDirectory));
                             return;
                         }
                         if (metadata.isFile()) {
@@ -128,11 +145,15 @@ function createFileCommands(vscode) {
                         }
                         if (!selected) {
                             try {
-                                if (!(await fs.promises.stat(path.dirname(typedPath))).isDirectory()) {
+                                const parentDirectory = path.dirname(typedPath);
+                                if (!(await fs.promises.stat(parentDirectory)).isDirectory()) {
                                     quickPick.validationMessage = 'The parent directory does not exist.';
                                     return;
                                 }
-                                resolve({ path: typedPath, exists: false });
+                                resolve({
+                                    path: path.join(await pathWithActualCase(parentDirectory), path.basename(typedPath)),
+                                    exists: false
+                                });
                                 quickPick.hide();
                                 return;
                             } catch (parentError) {
@@ -166,7 +187,7 @@ function createFileCommands(vscode) {
             const selected = await chooseFile();
             if (!selected) return;
             if (selected.exists) {
-                await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(selected.path), {
+                await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(await pathWithActualCase(selected.path)), {
                     viewColumn: vscode.ViewColumn.Active, preserveFocus: false, preview: false
                 });
                 return;
