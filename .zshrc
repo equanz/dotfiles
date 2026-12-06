@@ -26,25 +26,55 @@ setopt share_history
 
 # package manager
 if [ $(uname -s) = 'Darwin' ]; then
-    # homebrew
     if [ $(uname -m) = 'arm64' ]; then
         export PACKAGE_MANAGER_PREFIX_PATH=/opt/homebrew
-        export PATH=${PACKAGE_MANAGER_PREFIX_PATH}/sbin:${PACKAGE_MANAGER_PREFIX_PATH}/bin${PATH+:${PATH}}
     else
         export PACKAGE_MANAGER_PREFIX_PATH=/usr/local
-        export PATH=${PACKAGE_MANAGER_PREFIX_PATH}/sbin${PATH+:${PATH}}
     fi
 else
     export PACKAGE_MANAGER_PREFIX_PATH=/usr/local
 fi
+
+# Keep the existing compiler search paths independent of the selected package manager.
 export CPATH=${PACKAGE_MANAGER_PREFIX_PATH}/include${CPATH+:${CPATH}}
 export LIBRARY_PATH=${PACKAGE_MANAGER_PREFIX_PATH}/lib${LIBRARY_PATH+:${LIBRARY_PATH}}
 export LD_LIBRARY_PATH=${PACKAGE_MANAGER_PREFIX_PATH}/lib${LD_LIBRARY_PATH+:${LD_LIBRARY_PATH}}
 
+if [ $(uname -s) = 'Darwin' ]; then
+    if [ -x ${PACKAGE_MANAGER_PREFIX_PATH}/bin/brew ]; then
+        export PATH=${PACKAGE_MANAGER_PREFIX_PATH}/sbin:${PACKAGE_MANAGER_PREFIX_PATH}/bin${PATH+:${PATH}}
+    elif [ -x /opt/local/bin/port ]; then
+        export PACKAGE_MANAGER_PREFIX_PATH=/opt/local
+        export PATH=${PACKAGE_MANAGER_PREFIX_PATH}/bin:${PACKAGE_MANAGER_PREFIX_PATH}/sbin${PATH+:${PATH}}
+    else
+        export PACKAGE_MANAGER_PREFIX_PATH=''
+    fi
+fi
+
+# .local
+export PATH=${HOME}/.local/bin${PATH+:${PATH}}
+export FPATH=${HOME}/.local/share/zsh/site-functions${FPATH+:${FPATH}}
+
+# Rust
+() {
+    readonly local cargo_env_path=${HOME}/.cargo/env
+    if [ -f ${cargo_env_path} ]; then
+        source ${cargo_env_path}
+    fi
+}
+
+# mise
+if builtin command -v mise >/dev/null 2>&1; then
+    eval "$(mise activate zsh)"
+fi
+
 # custom prompt
 () {
-    readonly local git_prompt_path=${PACKAGE_MANAGER_PREFIX_PATH}/etc/bash_completion.d/git-prompt.sh
-    if [ -f ${git_prompt_path} ]; then
+    local git_prompt_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/etc/bash_completion.d/git-prompt.sh}
+    if [ "${PACKAGE_MANAGER_PREFIX_PATH}" = '/opt/local' ]; then
+        git_prompt_path=${PACKAGE_MANAGER_PREFIX_PATH}/share/git/git-prompt.sh
+    fi
+    if [ -f "${git_prompt_path}" ]; then
         source ${git_prompt_path}
         export GIT_PS1_SHOWDIRTYSTATE=true
         export GIT_PS1_SHOWSTASHSTATE=true
@@ -63,10 +93,6 @@ export LD_LIBRARY_PATH=${PACKAGE_MANAGER_PREFIX_PATH}/lib${LD_LIBRARY_PATH+:${LD
     # fill prompt when zsh hooks precmd
     add-zsh-hook precmd set_prompt
 }
-
-# .local
-export PATH=${HOME}/.local/bin${PATH+:${PATH}}
-export FPATH=${HOME}/.local/share/zsh/site-functions${FPATH+:${FPATH}}
 
 # nodebrew
 if builtin command -v nodebrew >/dev/null 2>&1; then
@@ -100,12 +126,12 @@ fi
 
 # zsh-completions
 () {
-    readonly local zsh_site_functions_path=${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh/site-functions
-    if [ -d ${zsh_site_functions_path} ]; then
+    readonly local zsh_site_functions_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh/site-functions}
+    if [ -d "${zsh_site_functions_path}" ]; then
         export FPATH=${zsh_site_functions_path}${FPATH+:${FPATH}}
     fi
-    readonly local zsh_completions_path=${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh-completions
-    if [ -d ${zsh_completions_path} ]; then
+    readonly local zsh_completions_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh-completions}
+    if [ -d "${zsh_completions_path}" ]; then
         export FPATH=${zsh_completions_path}${FPATH+:${FPATH}}
     fi
 }
@@ -161,8 +187,8 @@ fi
 
 # zsh-autosuggestions
 () {
-    readonly local zsh_autosuggestions_path=${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-    if [ -f ${zsh_autosuggestions_path} ]; then
+    readonly local zsh_autosuggestions_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/share/zsh-autosuggestions/zsh-autosuggestions.zsh}
+    if [ -f "${zsh_autosuggestions_path}" ]; then
         source ${zsh_autosuggestions_path}
     fi
 }
@@ -174,8 +200,8 @@ fi
 
 # Google Cloud SDK
 () {
-    readonly local google_cloud_sdk_path=${PACKAGE_MANAGER_PREFIX_PATH}/Caskroom/google-cloud-sdk/latest/google-cloud-sdk
-    if [ -d ${google_cloud_sdk_path} ]; then
+    readonly local google_cloud_sdk_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/Caskroom/google-cloud-sdk/latest/google-cloud-sdk}
+    if [ -d "${google_cloud_sdk_path}" ]; then
         source ${google_cloud_sdk_path}/completion.zsh.inc
         source ${google_cloud_sdk_path}/path.zsh.inc
     fi
@@ -183,8 +209,8 @@ fi
 
 # OpenSSL
 () {
-    readonly local openssl_1_1_bin_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/openssl@1.1/bin
-    if [ -d ${openssl_1_1_bin_path} ]; then
+    readonly local openssl_1_1_bin_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/opt/openssl@1.1/bin}
+    if [ -d "${openssl_1_1_bin_path}" ]; then
         export PATH=${openssl_1_1_bin_path}${PATH+:${PATH}}
     fi
 }
@@ -207,18 +233,10 @@ if ! builtin command -v mise >/dev/null 2>&1 && [ -f /usr/libexec/java_home ]; t
     eval j
 fi
 
-# Rust
-() {
-    readonly local cargo_env_path=${HOME}/.cargo/env
-    if [ -f ${cargo_env_path} ]; then
-        source ${cargo_env_path}
-    fi
-}
-
 # makeinfo
 () {
-    readonly local texinfo_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/texinfo
-    if [ -d ${texinfo_path} ]; then
+    readonly local texinfo_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/opt/texinfo}
+    if [ -d "${texinfo_path}" ]; then
         export PATH=${texinfo_path}/bin${PATH+:${PATH}}
     fi
 }
@@ -241,26 +259,23 @@ fi
 
 # GNU commands
 () {
-    readonly local findutils_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/findutils
-    if [ -d ${findutils_path} ]; then
-        export PATH=${findutils_path}/libexec/gnubin${PATH+:${PATH}}
-        export MANPATH=${findutils_path}/libexec/gnuman${MANPATH+:${MANPATH}}
+    if [ "${PACKAGE_MANAGER_PREFIX_PATH}" = '/opt/local' ]; then
+        readonly local gnu_bin_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/libexec/gnubin}
+        if [ -d "${gnu_bin_path}" ]; then
+            export PATH=${gnu_bin_path}${PATH+:${PATH}}
+            export MANPATH=${gnu_bin_path}/man:${MANPATH:-}
+        fi
+        return
     fi
-    readonly local gawk_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/gawk
-    if [ -d ${gawk_path} ]; then
-        export PATH=${gawk_path}/libexec/gnubin${PATH+:${PATH}}
-        export MANPATH=${gawk_path}/libexec/gnuman${MANPATH+:${MANPATH}}
-    fi
-    readonly local gnu_sed_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/gnu-sed
-    if [ -d ${gnu_sed_path} ]; then
-        export PATH=${gnu_sed_path}/libexec/gnubin${PATH+:${PATH}}
-        export MANPATH=${gnu_sed_path}/libexec/gnuman${MANPATH+:${MANPATH}}
-    fi
-    readonly grep_path=${PACKAGE_MANAGER_PREFIX_PATH}/opt/grep
-    if [ -d ${grep_path} ]; then
-        export PATH=${grep_path}/libexec/gnubin${PATH+:${PATH}}
-        export MANPATH=${grep_path}/libexec/gnuman${MANPATH+:${MANPATH}}
-    fi
+
+    local formula
+    for formula in findutils gawk gnu-sed grep; do
+        local formula_path=${PACKAGE_MANAGER_PREFIX_PATH:+${PACKAGE_MANAGER_PREFIX_PATH}/opt/${formula}}
+        if [ -d "${formula_path}" ]; then
+            export PATH=${formula_path}/libexec/gnubin${PATH+:${PATH}}
+            export MANPATH=${formula_path}/libexec/gnuman:${MANPATH:-}
+        fi
+    done
 }
 
 # 1Password
@@ -305,11 +320,6 @@ fi
 # fzf
 if builtin command -v fzf >/dev/null 2>&1; then
     source <(fzf --zsh)
-fi
-
-# mise
-if builtin command -v mise >/dev/null 2>&1; then
-    eval "$(mise activate zsh)"
 fi
 
 # local config

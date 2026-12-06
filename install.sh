@@ -50,16 +50,30 @@ TPM_PATH=${HOME}/.tmux/plugins/tpm
 if [ $(uname -s) = 'Darwin' ]; then
     echo '\n----Darwin specific steps----\n'
 
-    # install Homebrew
-    if ! $(which brew > /dev/null); then
-        echo 'Install Homebrew'
-        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    if [ $(uname -m) = 'arm64' ]; then
+        HOMEBREW_PREFIX_PATH=/opt/homebrew
     else
-        echo 'Homebrew is already installed'
+        HOMEBREW_PREFIX_PATH=/usr/local
     fi
 
-    # install base commands
-    HOMEBREW_NO_AUTO_UPDATE=1 brew install git hub tmux zsh
+    if [ -x ${HOMEBREW_PREFIX_PATH}/bin/brew ]; then
+        echo 'Homebrew is already installed'
+        PACKAGE_MANAGER=homebrew
+    elif [ -x /opt/local/bin/port ]; then
+        PACKAGE_MANAGER=macports
+    else
+        echo 'Install Homebrew'
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        PACKAGE_MANAGER=homebrew
+    fi
+
+    if [ "${PACKAGE_MANAGER}" = 'homebrew' ]; then
+        export PATH="${HOMEBREW_PREFIX_PATH}/bin:${HOMEBREW_PREFIX_PATH}/sbin:${PATH}"
+        HOMEBREW_NO_AUTO_UPDATE=1 brew install git hub tmux zsh
+    else
+        export PATH="/opt/local/bin:/opt/local/sbin:${PATH}"
+        sudo /opt/local/bin/port install git hub tmux zsh || exit 1
+    fi
     if ! command -v mise > /dev/null 2>&1; then
         curl -fsSL https://mise.run | sh
         export PATH="${HOME}/.local/bin:${PATH}"
@@ -83,7 +97,11 @@ if [ $(uname -s) = 'Darwin' ]; then
         cd ${HOME}/src
 
         # install build dependencies
-        HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf gcc gnutls pkg-config texinfo libgccjit pandoc
+        if [ "${PACKAGE_MANAGER}" = 'homebrew' ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install autoconf gcc gnutls pkg-config texinfo libgccjit pandoc
+        else
+            sudo /opt/local/bin/port install autoconf gcc15 gnutls pkgconfig texinfo pandoc || exit 1
+        fi
 
         # download sources
         if [ ! -f ${HOME}/src/emacs-${EMACS_VERSION}.tar.gz ]; then
