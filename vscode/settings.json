@@ -20,16 +20,11 @@
         "piecebyte.go-to-folder-search": {
             "supported": true,
             "version": "0.0.3"
-        },
-        "sumomoneko.migemo-isearch": {
-            "supported": true,
-            "version": "0.4.0"
         }
     },
     "files.simpleDialog": true,
     "files.insertFinalNewline": true,
     "git.decorations.enabled": true,
-    "migemo-isearch.useMetaPrefixMacCmd": false,
     "projectManager.groupList": false,
     "projectManager.projectsLocation": "$home/.local/state/vscode/project-manager",
     "projectManager.removeCurrentProjectFromList": true,

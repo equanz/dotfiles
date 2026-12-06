@@ -108,12 +108,12 @@
         {
             "key": "ctrl+p",
             "command": "quickInput.previous",
-            "when": "inQuickInput && !migemo-isearch.inIsearchMode"
+            "when": "inQuickInput"
         },
         {
             "key": "ctrl+n",
             "command": "quickInput.next",
-            "when": "inQuickInput && !migemo-isearch.inIsearchMode"
+            "when": "inQuickInput"
         },
         {
             "key": "ctrl+n",
@@ -128,7 +128,7 @@
         {
             "key": "ctrl+j",
             "command": "quickInput.accept",
-            "when": "inQuickInput && !migemo-isearch.inIsearchMode && !equanz.projectDirectoryPicker"
+            "when": "inQuickInput && !equanz.projectDirectoryPicker"
         },
         {
             "key": "ctrl+g",
@@ -144,16 +144,6 @@
             "key": "alt+;",
             "command": "editor.action.commentLine",
             "when": "editorTextFocus && editorHasSelection && !editorReadonly"
-        },
-        {
-            "key": "ctrl+s",
-            "command": "-emacs-mcx.isearchForward",
-            "when": "!findInputFocussed"
-        },
-        {
-            "key": "ctrl+r",
-            "command": "-emacs-mcx.isearchBackward",
-            "when": "!findInputFocussed"
         },
         {
             "key": "ctrl+c ctrl+f",
