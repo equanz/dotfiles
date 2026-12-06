@@ -109,6 +109,7 @@ fi
         export FPATH=${zsh_completions_path}${FPATH+:${FPATH}}
     fi
 }
+export FPATH=${HOME}/usr/share${FPATH+:${FPATH}}
 autoload -U compinit
 compinit -u
 
@@ -322,4 +323,3 @@ fi
 # local usr
 # this line sould be placed at the end
 export PATH=${HOME}/usr/bin${PATH+:${PATH}}
-export FPATH=${HOME}/usr/share${FPATH+:${FPATH}}
