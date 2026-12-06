@@ -41,7 +41,6 @@
  ("markdown-mode" . "6995b8d095eceace0b947c1217646781ab021c10")
  ("melpa" . "fa4a6c0d3e91acdf258317e325ad037a472887ec")
  ("mermaid-mode" . "804dbcb1452e7496ae0c48e20362da6351227246")
- ("migemo" . "c0d84b4092ddade01110ba875559bfd454862ac2")
  ("nerd-icons.el" . "17faac7977242b470732efd417d3bcc8eb5a830e")
  ("nongnu-elpa" . "6f2032b569ca4fb07e8627c7618682bfc88875df")
  ("pcre2el" . "b4d846d80dddb313042131cf2b8fbf647567e000")
